@@ -1,0 +1,15 @@
+---
+description: Module boundaries and composition-root wiring for this API
+alwaysApply: true
+---
+
+# Architecture
+
+- Feature code belongs in `internal/modules/<name>` (handler → service → repository).
+- Shared infra belongs in `internal/platform` (config, DB, cache, middleware, security, health).
+- Cross-cutting helpers with no wiring belong in `pkg` (errors, response, logger, pagination, validator).
+- Wire new modules only in `internal/app/container.go` and mount routes from `registerRoutes`.
+- Handlers must not touch the DB or SQLC. Repositories must not return `AppError`.
+- Do not add global mutable state; pass dependencies via constructors.
+- Do not invent CQRS, events, gRPC, or other stacks — extend the existing Gin + SQLC + module pattern.
+- Keep packages independently constructable; the container is the only composition root.

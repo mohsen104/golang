@@ -1,0 +1,17 @@
+---
+description: Go coding conventions used across this codebase
+globs: "**/*.go"
+alwaysApply: false
+---
+
+# Go conventions
+
+- Define service/repository as interfaces; keep concrete types unexported (`service`, `repository`).
+- Constructors: `NewHandler`, `NewService`, `NewRepository` (and similar).
+- Domain models embed `utils.BaseModel`; create IDs with `utils.NewUUIDv7()`.
+- Wrap infra errors with a package prefix: `fmt.Errorf("user: failed to …: %w", err)`.
+- Map persistence failures in services to `pkg/errors` (`NewNotFoundError`, `NewConflictError`, …).
+- Use `errors.Is` / `errors.As` against package sentinel errors from repositories.
+- Prefer `log/slog` with structured attrs; do not log secrets or raw tokens.
+- Do not edit generated code under `internal/platform/database/sqlc` or `docs/` by hand.
+- Indent Go with tabs (see `.editorconfig`).

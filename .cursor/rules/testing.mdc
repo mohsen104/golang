@@ -1,0 +1,15 @@
+---
+description: Unit testing conventions for this repository
+globs: "**/*_test.go"
+alwaysApply: false
+---
+
+# Testing
+
+- Prefer external test packages (`package auth_test`, `middleware_test`) to exercise exported APIs.
+- Use hand-written fakes that implement repository/service interfaces; do not add mock generators.
+- Assert with `testify/require`.
+- For Gin middleware tests: `gin.SetMode(gin.TestMode)` + `httptest` + `ServeHTTP`.
+- Keep tests deterministic; do not require live Postgres/Redis unless introducing an explicit integration suite.
+- When services use `TxManager`, a no-op/`WithinTx` passthrough fake is enough for unit tests (see auth tests).
+- Cover failure paths that map to `AppError` types (401/404/409), not only happy paths.

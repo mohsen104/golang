@@ -1,0 +1,16 @@
+---
+description: HTTP handler, route, and API response conventions
+globs: "{**/handler.go,**/routes.go,**/dto.go}"
+alwaysApply: false
+---
+
+# API / HTTP
+
+- Register feature routes on the versioned group from the container (`/api/{version}`).
+- Handler flow: `ShouldBindJSON`/`ShouldBindQuery` → package `Validate…` → service → `response.OK` / `Created` / `NoContentSuccess` / `Error`.
+- Invalid JSON/query → `NewBadRequestError`; validation → `pkg/validator` → `VALIDATION_ERROR`.
+- Always use the `response.Envelope` shape; do not write ad-hoc JSON maps.
+- DTOs use `json`/`form`/`validate` tags; API JSON fields are `snake_case`.
+- Keep swag godoc comments on handlers in sync; regenerate with `task swagger`.
+- Deletes that succeed return 200 + envelope (`NoContentSuccess`), not bodyless 204.
+- Health endpoints stay unversioned and unauthenticated in `internal/platform/health`.

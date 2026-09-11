@@ -27,6 +27,7 @@ type Config struct {
 	Postgres  PostgresConfig
 	Redis     RedisConfig
 	JWT       JWTConfig
+	Auth      AuthConfig
 	RateLimit RateLimitConfig
 	CORS      CORSConfig
 	Log       LogConfig
@@ -38,6 +39,12 @@ type AppConfig struct {
 	Version     string
 	Environment Environment
 	APIVersion  string
+	FrontendURL string
+}
+
+// AuthConfig holds authentication feature settings beyond JWT signing.
+type AuthConfig struct {
+	PasswordResetTokenTTL time.Duration
 }
 
 // HTTPConfig holds HTTP server settings.
@@ -134,6 +141,7 @@ func Load() (*Config, error) {
 			Version:     v.GetString("APP_VERSION"),
 			Environment: Environment(v.GetString("APP_ENV")),
 			APIVersion:  v.GetString("APP_API_VERSION"),
+			FrontendURL: v.GetString("APP_FRONTEND_URL"),
 		},
 		HTTP: HTTPConfig{
 			Port:            v.GetString("HTTP_PORT"),
@@ -167,6 +175,9 @@ func Load() (*Config, error) {
 			RefreshTokenTTL: v.GetDuration("JWT_REFRESH_TOKEN_TTL"),
 			Issuer:          v.GetString("JWT_ISSUER"),
 		},
+		Auth: AuthConfig{
+			PasswordResetTokenTTL: v.GetDuration("PASSWORD_RESET_TOKEN_TTL"),
+		},
 		RateLimit: RateLimitConfig{
 			RequestsPerWindow: v.GetInt("RATE_LIMIT_REQUESTS_PER_WINDOW"),
 			Window:            v.GetDuration("RATE_LIMIT_WINDOW"),
@@ -193,6 +204,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("APP_VERSION", "1.0.0")
 	v.SetDefault("APP_ENV", string(EnvDevelopment))
 	v.SetDefault("APP_API_VERSION", "v1")
+	v.SetDefault("APP_FRONTEND_URL", "http://localhost:3000")
 
 	v.SetDefault("HTTP_PORT", "8080")
 	v.SetDefault("HTTP_READ_TIMEOUT", 10*time.Second)
@@ -211,8 +223,10 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("REDIS_DB", 0)
 
 	v.SetDefault("JWT_ACCESS_TOKEN_TTL", 15*time.Minute)
-	v.SetDefault("JWT_REFRESH_TOKEN_TTL", 7*24*60*time.Minute)
+	v.SetDefault("JWT_REFRESH_TOKEN_TTL", 30*24*time.Hour)
 	v.SetDefault("JWT_ISSUER", "my-golang")
+
+	v.SetDefault("PASSWORD_RESET_TOKEN_TTL", time.Hour)
 
 	v.SetDefault("RATE_LIMIT_REQUESTS_PER_WINDOW", 100)
 	v.SetDefault("RATE_LIMIT_WINDOW", time.Minute)
@@ -258,6 +272,18 @@ func (c *Config) validate() error {
 	}
 	if len(c.JWT.Secret) < 32 && c.App.Environment == EnvProduction {
 		return fmt.Errorf("JWT_SECRET must be at least 32 characters in production")
+	}
+	if c.App.FrontendURL == "" {
+		missing = append(missing, "APP_FRONTEND_URL")
+	}
+	if c.Auth.PasswordResetTokenTTL <= 0 {
+		missing = append(missing, "PASSWORD_RESET_TOKEN_TTL")
+	}
+	if c.JWT.AccessTokenTTL <= 0 {
+		missing = append(missing, "JWT_ACCESS_TOKEN_TTL")
+	}
+	if c.JWT.RefreshTokenTTL <= 0 {
+		missing = append(missing, "JWT_REFRESH_TOKEN_TTL")
 	}
 	if c.RateLimit.RequestsPerWindow <= 0 {
 		missing = append(missing, "RATE_LIMIT_REQUESTS_PER_WINDOW")

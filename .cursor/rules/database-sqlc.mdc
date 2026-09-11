@@ -1,0 +1,16 @@
+---
+description: Migrations, SQLC queries, and repository persistence rules
+globs: "{sql/**,migrations/**,**/repository.go,internal/platform/database/**}"
+alwaysApply: false
+---
+
+# Database / SQLC
+
+- Schema: paired `migrations/NNNNNN_name.up.sql` and `.down.sql` via `task migrate-create`.
+- Queries: add/edit `sql/queries/*.sql`, then run `task sqlc`. Never hand-edit generated SQLC.
+- Active-row reads/writes filter soft deletes: `deleted_at IS NULL`.
+- Partial unique indexes (e.g. email) should exclude soft-deleted rows when uniqueness is per active row.
+- Repositories obtain queries with `sqlc.New(database.Executor(ctx, pool))` so `TxManager.WithinTx` works.
+- Translate `pgx.ErrNoRows` → package `ErrNotFound`; unique violation `23505` → domain conflict sentinel.
+- Multi-step writes that must be atomic use `TxManager.WithinTx` in the service, not ad-hoc transactions in handlers.
+- List endpoints: separate count + list queries; sort via allow-listed columns / dedicated query variants (no dynamic SQL identifiers).
