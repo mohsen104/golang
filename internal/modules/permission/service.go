@@ -6,6 +6,8 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/yourorg/my-golang/internal/modules/audit"
+	"github.com/yourorg/my-golang/internal/platform/database"
 	"github.com/yourorg/my-golang/internal/platform/utils"
 	apperrors "github.com/yourorg/my-golang/pkg/errors"
 	"github.com/yourorg/my-golang/pkg/pagination"
@@ -21,12 +23,14 @@ type Service interface {
 }
 
 type service struct {
-	repo Repository
+	repo    Repository
+	tx      database.TxManager
+	auditor audit.Recorder
 }
 
 // NewService creates a new permission Service.
-func NewService(repo Repository) Service {
-	return &service{repo: repo}
+func NewService(repo Repository, tx database.TxManager, auditor audit.Recorder) Service {
+	return &service{repo: repo, tx: tx, auditor: auditor}
 }
 
 func (s *service) Create(ctx context.Context, req CreatePermissionRequest) (PermissionResponse, error) {
@@ -39,16 +43,31 @@ func (s *service) Create(ctx context.Context, req CreatePermissionRequest) (Perm
 		return PermissionResponse{}, apperrors.NewInternalError(err)
 	}
 
-	created, err := s.repo.Create(ctx, Permission{
-		BaseModel:   utils.BaseModel{ID: id},
-		Key:         req.Key,
-		Description: req.Description,
+	var created Permission
+	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		var err error
+		created, err = s.repo.Create(txCtx, Permission{
+			BaseModel:   utils.BaseModel{ID: id},
+			Key:         req.Key,
+			Description: req.Description,
+		})
+		if err != nil {
+			if errors.Is(err, ErrKeyExists) {
+				return apperrors.NewConflictError("a permission with this key already exists")
+			}
+			return apperrors.NewInternalError(err)
+		}
+
+		return s.auditor.Record(txCtx, audit.Entry{
+			Action:     audit.ActionPermissionsCreate,
+			Resource:   audit.ResourcePermission,
+			ResourceID: &created.ID,
+			Status:     audit.StatusSuccess,
+			Metadata:   map[string]any{"key": created.Key},
+		})
 	})
 	if err != nil {
-		if errors.Is(err, ErrKeyExists) {
-			return PermissionResponse{}, apperrors.NewConflictError("a permission with this key already exists")
-		}
-		return PermissionResponse{}, apperrors.NewInternalError(err)
+		return PermissionResponse{}, err
 	}
 
 	return ToPermissionResponse(created), nil
@@ -83,19 +102,42 @@ func (s *service) Update(ctx context.Context, id string, req UpdatePermissionReq
 		}
 	}
 
-	updated, err := s.repo.Update(ctx, uid, UpdateParams{
-		Key:         req.Key,
-		Description: req.Description,
+	meta := map[string]any{}
+	if req.Key != nil {
+		meta["key"] = *req.Key
+	}
+	if req.Description != nil {
+		meta["description"] = *req.Description
+	}
+
+	var updated Permission
+	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		var err error
+		updated, err = s.repo.Update(txCtx, uid, UpdateParams{
+			Key:         req.Key,
+			Description: req.Description,
+		})
+		if err != nil {
+			switch {
+			case errors.Is(err, ErrNotFound):
+				return apperrors.NewNotFoundError("permission not found")
+			case errors.Is(err, ErrKeyExists):
+				return apperrors.NewConflictError("a permission with this key already exists")
+			default:
+				return apperrors.NewInternalError(err)
+			}
+		}
+
+		return s.auditor.Record(txCtx, audit.Entry{
+			Action:     audit.ActionPermissionsUpdate,
+			Resource:   audit.ResourcePermission,
+			ResourceID: &uid,
+			Status:     audit.StatusSuccess,
+			Metadata:   meta,
+		})
 	})
 	if err != nil {
-		switch {
-		case errors.Is(err, ErrNotFound):
-			return PermissionResponse{}, apperrors.NewNotFoundError("permission not found")
-		case errors.Is(err, ErrKeyExists):
-			return PermissionResponse{}, apperrors.NewConflictError("a permission with this key already exists")
-		default:
-			return PermissionResponse{}, apperrors.NewInternalError(err)
-		}
+		return PermissionResponse{}, err
 	}
 
 	return ToPermissionResponse(updated), nil
@@ -107,14 +149,21 @@ func (s *service) Delete(ctx context.Context, id string) error {
 		return apperrors.NewNotFoundError("permission not found")
 	}
 
-	if err := s.repo.SoftDelete(ctx, uid); err != nil {
-		if errors.Is(err, ErrNotFound) {
-			return apperrors.NewNotFoundError("permission not found")
+	return s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		if err := s.repo.SoftDelete(txCtx, uid); err != nil {
+			if errors.Is(err, ErrNotFound) {
+				return apperrors.NewNotFoundError("permission not found")
+			}
+			return apperrors.NewInternalError(err)
 		}
-		return apperrors.NewInternalError(err)
-	}
 
-	return nil
+		return s.auditor.Record(txCtx, audit.Entry{
+			Action:     audit.ActionPermissionsDelete,
+			Resource:   audit.ResourcePermission,
+			ResourceID: &uid,
+			Status:     audit.StatusSuccess,
+		})
+	})
 }
 
 func (s *service) List(ctx context.Context, req ListPermissionsRequest) (PermissionListResponse, error) {

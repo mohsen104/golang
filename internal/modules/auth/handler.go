@@ -1,8 +1,11 @@
 package auth
 
 import (
+	"context"
+
 	"github.com/gin-gonic/gin"
 
+	"github.com/yourorg/my-golang/internal/modules/audit"
 	"github.com/yourorg/my-golang/internal/platform/middleware"
 	apperrors "github.com/yourorg/my-golang/pkg/errors"
 	"github.com/yourorg/my-golang/pkg/response"
@@ -42,7 +45,7 @@ func (h *Handler) Register(c *gin.Context) {
 		return
 	}
 
-	tokens, err := h.service.Register(c.Request.Context(), req, clientInfoFromRequest(c))
+	tokens, err := h.service.Register(withAuditMeta(c), req, clientInfoFromRequest(c))
 	if err != nil {
 		response.Error(c, err)
 		return
@@ -75,7 +78,7 @@ func (h *Handler) Login(c *gin.Context) {
 		return
 	}
 
-	tokens, err := h.service.Login(c.Request.Context(), req, clientInfoFromRequest(c))
+	tokens, err := h.service.Login(withAuditMeta(c), req, clientInfoFromRequest(c))
 	if err != nil {
 		response.Error(c, err)
 		return
@@ -108,7 +111,7 @@ func (h *Handler) Refresh(c *gin.Context) {
 		return
 	}
 
-	tokens, err := h.service.Refresh(c.Request.Context(), req.RefreshToken, clientInfoFromRequest(c))
+	tokens, err := h.service.Refresh(withAuditMeta(c), req.RefreshToken, clientInfoFromRequest(c))
 	if err != nil {
 		response.Error(c, err)
 		return
@@ -140,7 +143,7 @@ func (h *Handler) Logout(c *gin.Context) {
 		return
 	}
 
-	if err := h.service.Logout(c.Request.Context(), req.RefreshToken); err != nil {
+	if err := h.service.Logout(withAuditMeta(c), req.RefreshToken); err != nil {
 		response.Error(c, err)
 		return
 	}
@@ -171,7 +174,7 @@ func (h *Handler) ForgotPassword(c *gin.Context) {
 		return
 	}
 
-	if err := h.service.ForgotPassword(c.Request.Context(), req.Email); err != nil {
+	if err := h.service.ForgotPassword(withAuditMeta(c), req.Email); err != nil {
 		response.Error(c, err)
 		return
 	}
@@ -202,7 +205,7 @@ func (h *Handler) ResetPassword(c *gin.Context) {
 		return
 	}
 
-	if err := h.service.ResetPassword(c.Request.Context(), req); err != nil {
+	if err := h.service.ResetPassword(withAuditMeta(c), req); err != nil {
 		response.Error(c, err)
 		return
 	}
@@ -310,4 +313,8 @@ func clientInfoFromRequest(c *gin.Context) ClientInfo {
 		UserAgent: c.Request.UserAgent(),
 		IPAddress: c.ClientIP(),
 	}
+}
+
+func withAuditMeta(c *gin.Context) context.Context {
+	return audit.WithRequestMeta(c.Request.Context(), audit.MetaFromGin(c))
 }

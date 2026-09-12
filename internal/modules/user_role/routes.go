@@ -7,9 +7,9 @@ type PermissionGuard func(permission string) gin.HandlerFunc
 
 // RegisterRoutes mounts user-role assignment endpoints.
 // All routes require authentication and the matching permission.
-func RegisterRoutes(router gin.IRouter, h *Handler, authMiddleware gin.HandlerFunc, require PermissionGuard) {
+func RegisterRoutes(router gin.IRouter, h *Handler, authMiddleware, auditMeta gin.HandlerFunc, require PermissionGuard) {
 	users := router.Group("/users")
-	users.Use(authMiddleware)
+	users.Use(authMiddleware, auditMeta)
 	users.POST("/:id/roles", require("users.assign_role"), h.Assign)
 	users.DELETE("/:id/roles/:roleId", require("users.revoke_role"), h.Revoke)
 }

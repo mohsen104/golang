@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/yourorg/my-golang/internal/modules/audit"
 	"github.com/yourorg/my-golang/internal/modules/permission"
 	"github.com/yourorg/my-golang/internal/modules/role"
 	rolepermission "github.com/yourorg/my-golang/internal/modules/role_permission"
@@ -231,6 +232,16 @@ func (r *fakeRolePermissionRepo) Revoke(_ context.Context, roleID, permissionID 
 	return nil
 }
 
+type nopTxManager struct{}
+
+func (nopTxManager) WithinTx(ctx context.Context, fn func(ctx context.Context) error) error {
+	return fn(ctx)
+}
+
+type nopAuditor struct{}
+
+func (nopAuditor) Record(context.Context, audit.Entry) error { return nil }
+
 func TestRoleCRUDAndAssignments(t *testing.T) {
 	roles := newFakeRoleRepo()
 	permissions := newFakePermissionRepo()
@@ -238,10 +249,10 @@ func TestRoleCRUDAndAssignments(t *testing.T) {
 	userRoleRepo := newFakeUserRoleRepo(roles, permissions)
 	rolePermissionRepo := newFakeRolePermissionRepo(userRoleRepo)
 
-	roleSvc := role.NewService(roles)
-	permissionSvc := permission.NewService(permissions)
-	rolePermissionSvc := rolepermission.NewService(rolePermissionRepo, roles, permissions)
-	userRoleSvc := userrole.NewService(userRoleRepo, users, roles)
+	roleSvc := role.NewService(roles, nopTxManager{}, nopAuditor{})
+	permissionSvc := permission.NewService(permissions, nopTxManager{}, nopAuditor{})
+	rolePermissionSvc := rolepermission.NewService(rolePermissionRepo, roles, permissions, nopTxManager{}, nopAuditor{})
+	userRoleSvc := userrole.NewService(userRoleRepo, users, roles, nopTxManager{}, nopAuditor{})
 	ctx := context.Background()
 
 	createdRole, err := roleSvc.Create(ctx, role.CreateRoleRequest{Name: "editor"})
@@ -286,8 +297,8 @@ func TestAssignUserRoleRequiresExistingUser(t *testing.T) {
 	roles := newFakeRoleRepo()
 	permissions := newFakePermissionRepo()
 	userRoleRepo := newFakeUserRoleRepo(roles, permissions)
-	roleSvc := role.NewService(roles)
-	userRoleSvc := userrole.NewService(userRoleRepo, newFakeUserRepo(), roles)
+	roleSvc := role.NewService(roles, nopTxManager{}, nopAuditor{})
+	userRoleSvc := userrole.NewService(userRoleRepo, newFakeUserRepo(), roles, nopTxManager{}, nopAuditor{})
 
 	createdRole, err := roleSvc.Create(context.Background(), role.CreateRoleRequest{Name: "viewer"})
 	require.NoError(t, err)

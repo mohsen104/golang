@@ -7,9 +7,9 @@ type PermissionGuard func(permission string) gin.HandlerFunc
 
 // RegisterRoutes mounts the user CRUD endpoints on the given router group.
 // All routes require a valid access token and the matching permission.
-func RegisterRoutes(router gin.IRouter, h *Handler, authMiddleware gin.HandlerFunc, require PermissionGuard) {
+func RegisterRoutes(router gin.IRouter, h *Handler, authMiddleware, auditMeta gin.HandlerFunc, require PermissionGuard) {
 	group := router.Group("/users")
-	group.Use(authMiddleware)
+	group.Use(authMiddleware, auditMeta)
 
 	group.POST("", require("users.create"), h.Create)
 	group.GET("", require("users.read"), h.List)

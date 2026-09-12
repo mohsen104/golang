@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/yourorg/my-golang/internal/modules/audit"
 	"github.com/yourorg/my-golang/internal/modules/role"
 	apperrors "github.com/yourorg/my-golang/pkg/errors"
 	"github.com/yourorg/my-golang/pkg/pagination"
@@ -88,8 +89,18 @@ func (r *fakeRoleRepo) List(_ context.Context, _ pagination.Request) ([]role.Rol
 	return out, int64(len(out)), nil
 }
 
+type nopTxManager struct{}
+
+func (nopTxManager) WithinTx(ctx context.Context, fn func(ctx context.Context) error) error {
+	return fn(ctx)
+}
+
+type nopAuditor struct{}
+
+func (nopAuditor) Record(context.Context, audit.Entry) error { return nil }
+
 func TestCreateRoleConflict(t *testing.T) {
-	svc := role.NewService(newFakeRoleRepo())
+	svc := role.NewService(newFakeRoleRepo(), nopTxManager{}, nopAuditor{})
 	ctx := context.Background()
 
 	created, err := svc.Create(ctx, role.CreateRoleRequest{Name: "editor"})

@@ -5,9 +5,25 @@
 package sqlc
 
 import (
+	"encoding/json"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 )
+
+type AuditLog struct {
+	ID         uuid.UUID          `json:"id"`
+	ActorID    pgtype.UUID        `json:"actor_id"`
+	Action     string             `json:"action"`
+	Resource   string             `json:"resource"`
+	ResourceID pgtype.UUID        `json:"resource_id"`
+	Status     string             `json:"status"`
+	IpAddress  *string            `json:"ip_address"`
+	UserAgent  *string            `json:"user_agent"`
+	RequestID  *string            `json:"request_id"`
+	Metadata   json.RawMessage    `json:"metadata"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+}
 
 type PasswordResetToken struct {
 	ID        uuid.UUID          `json:"id"`

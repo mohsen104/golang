@@ -8,6 +8,7 @@ import (
 	ginSwagger "github.com/swaggo/gin-swagger"
 
 	_ "github.com/yourorg/my-golang/docs" // swagger docs, registered via init()
+	"github.com/yourorg/my-golang/internal/modules/audit"
 	"github.com/yourorg/my-golang/internal/modules/auth"
 	"github.com/yourorg/my-golang/internal/modules/permission"
 	"github.com/yourorg/my-golang/internal/modules/role"
@@ -31,8 +32,10 @@ type container struct {
 	permissionHandler     *permission.Handler
 	rolePermissionHandler *rolepermission.Handler
 	userRoleHandler       *userrole.Handler
+	auditHandler          *audit.Handler
 	userRoleService       userrole.Service
 	authenticate          gin.HandlerFunc
+	auditMeta             gin.HandlerFunc
 	apiVersion            string
 	isProd                bool
 }
@@ -44,8 +47,12 @@ func newContainer(a *App) *container {
 		a.Config.JWT.AccessTokenTTL,
 	)
 
+	auditRepo := audit.NewRepository(a.DB.Pool)
+	auditService := audit.NewService(auditRepo)
+	auditHandler := audit.NewHandler(auditService)
+
 	userRepo := user.NewRepository(a.DB.Pool)
-	userService := user.NewService(userRepo)
+	userService := user.NewService(userRepo, a.TxManager, auditService)
 	userHandler := user.NewHandler(userService)
 
 	sessionRepo := auth.NewSessionRepository(a.DB.Pool)
@@ -55,6 +62,7 @@ func newContainer(a *App) *container {
 		sessionRepo,
 		resetTokenRepo,
 		a.TxManager,
+		auditService,
 		jwtManager,
 		a.Config.JWT,
 		a.Config.Auth,
@@ -64,19 +72,25 @@ func newContainer(a *App) *container {
 	authHandler := auth.NewHandler(authService)
 
 	roleRepo := role.NewRepository(a.DB.Pool)
-	roleService := role.NewService(roleRepo)
+	roleService := role.NewService(roleRepo, a.TxManager, auditService)
 	roleHandler := role.NewHandler(roleService)
 
 	permissionRepo := permission.NewRepository(a.DB.Pool)
-	permissionService := permission.NewService(permissionRepo)
+	permissionService := permission.NewService(permissionRepo, a.TxManager, auditService)
 	permissionHandler := permission.NewHandler(permissionService)
 
 	rolePermissionRepo := rolepermission.NewRepository(a.DB.Pool)
-	rolePermissionService := rolepermission.NewService(rolePermissionRepo, roleRepo, permissionRepo)
+	rolePermissionService := rolepermission.NewService(
+		rolePermissionRepo,
+		roleRepo,
+		permissionRepo,
+		a.TxManager,
+		auditService,
+	)
 	rolePermissionHandler := rolepermission.NewHandler(rolePermissionService)
 
 	userRoleRepo := userrole.NewRepository(a.DB.Pool)
-	userRoleService := userrole.NewService(userRoleRepo, userRepo, roleRepo)
+	userRoleService := userrole.NewService(userRoleRepo, userRepo, roleRepo, a.TxManager, auditService)
 	userRoleHandler := userrole.NewHandler(userRoleService)
 
 	healthHandler := health.NewHandler(a.DB, a.Cache, a.Config.App.Version)
@@ -89,8 +103,10 @@ func newContainer(a *App) *container {
 		permissionHandler:     permissionHandler,
 		rolePermissionHandler: rolePermissionHandler,
 		userRoleHandler:       userRoleHandler,
+		auditHandler:          auditHandler,
 		userRoleService:       userRoleService,
 		authenticate:          middleware.Authenticate(jwtManager),
+		auditMeta:             audit.AttachMeta(),
 		apiVersion:            a.Config.App.APIVersion,
 		isProd:                a.Config.IsProduction(),
 	}
@@ -111,10 +127,11 @@ func (c *container) registerRoutes(engine *gin.Engine) {
 		return middleware.RequirePermission(c.userRoleService, permissionKey)
 	}
 
-	auth.RegisterRoutes(api, c.authHandler, c.authenticate)
-	user.RegisterRoutes(api, c.userHandler, c.authenticate, require)
-	role.RegisterRoutes(api, c.roleHandler, c.authenticate, require)
-	permission.RegisterRoutes(api, c.permissionHandler, c.authenticate, require)
-	rolepermission.RegisterRoutes(api, c.rolePermissionHandler, c.authenticate, require)
-	userrole.RegisterRoutes(api, c.userRoleHandler, c.authenticate, require)
+	auth.RegisterRoutes(api, c.authHandler, c.authenticate, c.auditMeta)
+	user.RegisterRoutes(api, c.userHandler, c.authenticate, c.auditMeta, require)
+	role.RegisterRoutes(api, c.roleHandler, c.authenticate, c.auditMeta, require)
+	permission.RegisterRoutes(api, c.permissionHandler, c.authenticate, c.auditMeta, require)
+	rolepermission.RegisterRoutes(api, c.rolePermissionHandler, c.authenticate, c.auditMeta, require)
+	userrole.RegisterRoutes(api, c.userRoleHandler, c.authenticate, c.auditMeta, require)
+	audit.RegisterRoutes(api, c.auditHandler, c.authenticate, c.auditMeta, require)
 }

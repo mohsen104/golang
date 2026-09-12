@@ -6,8 +6,10 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/yourorg/my-golang/internal/modules/audit"
 	"github.com/yourorg/my-golang/internal/modules/role"
 	"github.com/yourorg/my-golang/internal/modules/user"
+	"github.com/yourorg/my-golang/internal/platform/database"
 	apperrors "github.com/yourorg/my-golang/pkg/errors"
 )
 
@@ -19,14 +21,22 @@ type Service interface {
 }
 
 type service struct {
-	repo  Repository
-	users user.Repository
-	roles role.Repository
+	repo    Repository
+	users   user.Repository
+	roles   role.Repository
+	tx      database.TxManager
+	auditor audit.Recorder
 }
 
 // NewService creates a new user-role Service.
-func NewService(repo Repository, users user.Repository, roles role.Repository) Service {
-	return &service{repo: repo, users: users, roles: roles}
+func NewService(
+	repo Repository,
+	users user.Repository,
+	roles role.Repository,
+	tx database.TxManager,
+	auditor audit.Recorder,
+) Service {
+	return &service{repo: repo, users: users, roles: roles, tx: tx, auditor: auditor}
 }
 
 func (s *service) Assign(ctx context.Context, userID string, req AssignRoleRequest) error {
@@ -54,14 +64,25 @@ func (s *service) Assign(ctx context.Context, userID string, req AssignRoleReque
 		return apperrors.NewInternalError(err)
 	}
 
-	if err := s.repo.Assign(ctx, uid, roleID); err != nil {
-		if errors.Is(err, ErrAssignmentExists) {
-			return apperrors.NewConflictError("role is already assigned to this user")
+	return s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		if err := s.repo.Assign(txCtx, uid, roleID); err != nil {
+			if errors.Is(err, ErrAssignmentExists) {
+				return apperrors.NewConflictError("role is already assigned to this user")
+			}
+			return apperrors.NewInternalError(err)
 		}
-		return apperrors.NewInternalError(err)
-	}
 
-	return nil
+		return s.auditor.Record(txCtx, audit.Entry{
+			Action:     audit.ActionUsersAssignRole,
+			Resource:   audit.ResourceUser,
+			ResourceID: &uid,
+			Status:     audit.StatusSuccess,
+			Metadata: map[string]any{
+				"user_id": uid.String(),
+				"role_id": roleID.String(),
+			},
+		})
+	})
 }
 
 func (s *service) Revoke(ctx context.Context, userID, roleID string) error {
@@ -75,14 +96,25 @@ func (s *service) Revoke(ctx context.Context, userID, roleID string) error {
 		return apperrors.NewNotFoundError("role not found")
 	}
 
-	if err := s.repo.Revoke(ctx, uid, rid); err != nil {
-		if errors.Is(err, ErrAssignmentNotFound) {
-			return apperrors.NewNotFoundError("role assignment not found")
+	return s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		if err := s.repo.Revoke(txCtx, uid, rid); err != nil {
+			if errors.Is(err, ErrAssignmentNotFound) {
+				return apperrors.NewNotFoundError("role assignment not found")
+			}
+			return apperrors.NewInternalError(err)
 		}
-		return apperrors.NewInternalError(err)
-	}
 
-	return nil
+		return s.auditor.Record(txCtx, audit.Entry{
+			Action:     audit.ActionUsersRevokeRole,
+			Resource:   audit.ResourceUser,
+			ResourceID: &uid,
+			Status:     audit.StatusSuccess,
+			Metadata: map[string]any{
+				"user_id": uid.String(),
+				"role_id": rid.String(),
+			},
+		})
+	})
 }
 
 func (s *service) HasPermission(ctx context.Context, userID uuid.UUID, key string) (bool, error) {

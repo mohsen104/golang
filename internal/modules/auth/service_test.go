@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/yourorg/my-golang/internal/modules/audit"
 	"github.com/yourorg/my-golang/internal/modules/auth"
 	"github.com/yourorg/my-golang/internal/modules/user"
 	"github.com/yourorg/my-golang/internal/platform/config"
@@ -225,6 +226,10 @@ func (nopTxManager) WithinTx(ctx context.Context, fn func(ctx context.Context) e
 	return fn(ctx)
 }
 
+type nopAuditor struct{}
+
+func (nopAuditor) Record(context.Context, audit.Entry) error { return nil }
+
 func newTestService(
 	users *fakeUserRepo,
 	sessions *fakeSessionRepo,
@@ -236,6 +241,7 @@ func newTestService(
 		sessions,
 		resets,
 		nopTxManager{},
+		nopAuditor{},
 		jwt,
 		config.JWTConfig{
 			Secret:          "test-secret-at-least-32-characters!",

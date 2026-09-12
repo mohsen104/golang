@@ -6,6 +6,8 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/yourorg/my-golang/internal/modules/audit"
+	"github.com/yourorg/my-golang/internal/platform/database"
 	"github.com/yourorg/my-golang/internal/platform/security"
 	"github.com/yourorg/my-golang/internal/platform/utils"
 	apperrors "github.com/yourorg/my-golang/pkg/errors"
@@ -22,12 +24,14 @@ type Service interface {
 }
 
 type service struct {
-	repo Repository
+	repo    Repository
+	tx      database.TxManager
+	auditor audit.Recorder
 }
 
 // NewService creates a new user Service.
-func NewService(repo Repository) Service {
-	return &service{repo: repo}
+func NewService(repo Repository, tx database.TxManager, auditor audit.Recorder) Service {
+	return &service{repo: repo, tx: tx, auditor: auditor}
 }
 
 func (s *service) Create(ctx context.Context, req CreateUserRequest) (Response, error) {
@@ -45,16 +49,31 @@ func (s *service) Create(ctx context.Context, req CreateUserRequest) (Response, 
 		return Response{}, apperrors.NewInternalError(err)
 	}
 
-	created, err := s.repo.Create(ctx, User{
-		BaseModel:    utils.BaseModel{ID: id},
-		Email:        req.Email,
-		PasswordHash: hash,
+	var created User
+	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		var err error
+		created, err = s.repo.Create(txCtx, User{
+			BaseModel:    utils.BaseModel{ID: id},
+			Email:        req.Email,
+			PasswordHash: hash,
+		})
+		if err != nil {
+			if errors.Is(err, ErrEmailAlreadyExists) {
+				return apperrors.NewConflictError("an account with this email already exists")
+			}
+			return apperrors.NewInternalError(err)
+		}
+
+		return s.auditor.Record(txCtx, audit.Entry{
+			Action:     audit.ActionUsersCreate,
+			Resource:   audit.ResourceUser,
+			ResourceID: &created.ID,
+			Status:     audit.StatusSuccess,
+			Metadata:   map[string]any{"email": created.Email},
+		})
 	})
 	if err != nil {
-		if errors.Is(err, ErrEmailAlreadyExists) {
-			return Response{}, apperrors.NewConflictError("an account with this email already exists")
-		}
-		return Response{}, apperrors.NewInternalError(err)
+		return Response{}, err
 	}
 
 	return ToResponse(created), nil
@@ -98,16 +117,39 @@ func (s *service) Update(ctx context.Context, id string, req UpdateUserRequest) 
 		params.PasswordHash = &hash
 	}
 
-	updated, err := s.repo.Update(ctx, uid, params)
-	if err != nil {
-		switch {
-		case errors.Is(err, ErrNotFound):
-			return Response{}, apperrors.NewNotFoundError("user not found")
-		case errors.Is(err, ErrEmailAlreadyExists):
-			return Response{}, apperrors.NewConflictError("an account with this email already exists")
-		default:
-			return Response{}, apperrors.NewInternalError(err)
+	meta := map[string]any{}
+	if req.Email != nil {
+		meta["email"] = *req.Email
+	}
+	if req.Password != nil {
+		meta["password_changed"] = true
+	}
+
+	var updated User
+	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		var err error
+		updated, err = s.repo.Update(txCtx, uid, params)
+		if err != nil {
+			switch {
+			case errors.Is(err, ErrNotFound):
+				return apperrors.NewNotFoundError("user not found")
+			case errors.Is(err, ErrEmailAlreadyExists):
+				return apperrors.NewConflictError("an account with this email already exists")
+			default:
+				return apperrors.NewInternalError(err)
+			}
 		}
+
+		return s.auditor.Record(txCtx, audit.Entry{
+			Action:     audit.ActionUsersUpdate,
+			Resource:   audit.ResourceUser,
+			ResourceID: &uid,
+			Status:     audit.StatusSuccess,
+			Metadata:   meta,
+		})
+	})
+	if err != nil {
+		return Response{}, err
 	}
 
 	return ToResponse(updated), nil
@@ -119,14 +161,21 @@ func (s *service) Delete(ctx context.Context, id string) error {
 		return apperrors.NewNotFoundError("user not found")
 	}
 
-	if err := s.repo.SoftDelete(ctx, uid); err != nil {
-		if errors.Is(err, ErrNotFound) {
-			return apperrors.NewNotFoundError("user not found")
+	return s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		if err := s.repo.SoftDelete(txCtx, uid); err != nil {
+			if errors.Is(err, ErrNotFound) {
+				return apperrors.NewNotFoundError("user not found")
+			}
+			return apperrors.NewInternalError(err)
 		}
-		return apperrors.NewInternalError(err)
-	}
 
-	return nil
+		return s.auditor.Record(txCtx, audit.Entry{
+			Action:     audit.ActionUsersDelete,
+			Resource:   audit.ResourceUser,
+			ResourceID: &uid,
+			Status:     audit.StatusSuccess,
+		})
+	})
 }
 
 func (s *service) List(ctx context.Context, req ListUsersRequest) (ListResponse, error) {

@@ -16,6 +16,34 @@ definitions:
     required:
     - role_id
     type: object
+  AuditLogListResponse:
+    type: object
+  AuditLogResponse:
+    properties:
+      action:
+        type: string
+      actor_id:
+        type: string
+      created_at:
+        type: string
+      id:
+        type: string
+      ip_address:
+        type: string
+      metadata:
+        additionalProperties: {}
+        type: object
+      request_id:
+        type: string
+      resource:
+        type: string
+      resource_id:
+        type: string
+      status:
+        type: string
+      user_agent:
+        type: string
+    type: object
   ChangePasswordRequest:
     properties:
       current_password:
@@ -238,6 +266,115 @@ info:
   title: my-golang API
   version: "1.0"
 paths:
+  /audit-logs:
+    get:
+      description: Returns a paginated list of audit log entries.
+      parameters:
+      - default: 1
+        description: Page number
+        in: query
+        name: page
+        type: integer
+      - default: 20
+        description: Items per page
+        in: query
+        name: limit
+        type: integer
+      - description: Sort column (created_at)
+        in: query
+        name: sort_by
+        type: string
+      - description: Sort direction (asc, desc)
+        in: query
+        name: sort_dir
+        type: string
+      - description: Filter by actor user ID
+        in: query
+        name: actor_id
+        type: string
+      - description: Filter by action
+        in: query
+        name: action
+        type: string
+      - description: Filter by resource
+        in: query
+        name: resource
+        type: string
+      - description: Filter by resource ID
+        in: query
+        name: resource_id
+        type: string
+      - description: Filter by status (success, failure)
+        in: query
+        name: status
+        type: string
+      - description: Created at from (RFC3339)
+        in: query
+        name: from
+        type: string
+      - description: Created at to (RFC3339)
+        in: query
+        name: to
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/AuditLogListResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: List audit logs
+      tags:
+      - audit-logs
+  /audit-logs/{id}:
+    get:
+      description: Returns a single audit log entry by ID.
+      parameters:
+      - description: Audit log ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/AuditLogResponse'
+              type: object
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: Get an audit log
+      tags:
+      - audit-logs
   /auth/change-password:
     post:
       consumes:
