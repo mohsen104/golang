@@ -56,17 +56,13 @@ func newContainer(a *App) *container {
 	userHandler := user.NewHandler(userService)
 
 	sessionRepo := auth.NewSessionRepository(a.DB.Pool)
-	resetTokenRepo := auth.NewResetTokenRepository(a.DB.Pool)
 	authService := auth.NewService(
 		userRepo,
 		sessionRepo,
-		resetTokenRepo,
 		a.TxManager,
 		auditService,
 		jwtManager,
 		a.Config.JWT,
-		a.Config.Auth,
-		a.Config.App.FrontendURL,
 		a.Logger,
 	)
 	authHandler := auth.NewHandler(authService)

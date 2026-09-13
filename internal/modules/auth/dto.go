@@ -13,17 +13,6 @@ type RefreshRequest struct {
 	RefreshToken string `json:"refresh_token" validate:"required" example:"opaque-refresh-token"`
 } //	@name	RefreshRequest
 
-// ForgotPasswordRequest is the payload for forgot-password.
-type ForgotPasswordRequest struct {
-	Email string `json:"email" validate:"required,email" example:"user@example.com"`
-} //	@name	ForgotPasswordRequest
-
-// ResetPasswordRequest is the payload for reset-password.
-type ResetPasswordRequest struct {
-	Token    string `json:"token" validate:"required" example:"opaque-reset-token"`
-	Password string `json:"password" validate:"required,min=8,max=72" example:"NewStr0ngP@ssword!"`
-} //	@name	ResetPasswordRequest
-
 // ChangePasswordRequest is the payload for change-password.
 type ChangePasswordRequest struct {
 	CurrentPassword string `json:"current_password" validate:"required,min=8,max=72" example:"OldStr0ngP@ssword!"`

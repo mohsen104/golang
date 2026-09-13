@@ -18,9 +18,6 @@ import (
 // ErrSessionNotFound is returned when no session matches the lookup.
 var ErrSessionNotFound = errors.New("auth: session not found")
 
-// ErrResetTokenNotFound is returned when no reset token matches the lookup.
-var ErrResetTokenNotFound = errors.New("auth: reset token not found")
-
 // SessionRepository defines persistence operations for refresh sessions.
 type SessionRepository interface {
 	Create(ctx context.Context, s Session) (Session, error)
@@ -30,13 +27,6 @@ type SessionRepository interface {
 	Revoke(ctx context.Context, id uuid.UUID) (Session, error)
 	MarkReplaced(ctx context.Context, id, replacedBy uuid.UUID) (Session, error)
 	RevokeAllForUser(ctx context.Context, userID uuid.UUID) error
-}
-
-// ResetTokenRepository defines persistence operations for password reset tokens.
-type ResetTokenRepository interface {
-	Create(ctx context.Context, t PasswordResetToken) (PasswordResetToken, error)
-	GetByTokenHash(ctx context.Context, hash string) (PasswordResetToken, error)
-	MarkUsed(ctx context.Context, id uuid.UUID) (PasswordResetToken, error)
 }
 
 type sessionRepository struct {
@@ -134,54 +124,6 @@ func (r *sessionRepository) RevokeAllForUser(ctx context.Context, userID uuid.UU
 	return nil
 }
 
-type resetTokenRepository struct {
-	pool *pgxpool.Pool
-}
-
-// NewResetTokenRepository creates a ResetTokenRepository backed by the pool.
-func NewResetTokenRepository(pool *pgxpool.Pool) ResetTokenRepository {
-	return &resetTokenRepository{pool: pool}
-}
-
-func (r *resetTokenRepository) queries(ctx context.Context) *sqlc.Queries {
-	return sqlc.New(database.Executor(ctx, r.pool))
-}
-
-func (r *resetTokenRepository) Create(ctx context.Context, t PasswordResetToken) (PasswordResetToken, error) {
-	row, err := r.queries(ctx).CreatePasswordResetToken(ctx, sqlc.CreatePasswordResetTokenParams{
-		ID:        t.ID,
-		UserID:    t.UserID,
-		TokenHash: t.TokenHash,
-		ExpiresAt: toTimestamptz(t.ExpiresAt),
-	})
-	if err != nil {
-		return PasswordResetToken{}, fmt.Errorf("auth: failed to create reset token: %w", err)
-	}
-	return resetTokenToDomain(row), nil
-}
-
-func (r *resetTokenRepository) GetByTokenHash(ctx context.Context, hash string) (PasswordResetToken, error) {
-	row, err := r.queries(ctx).GetPasswordResetTokenByHash(ctx, hash)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return PasswordResetToken{}, ErrResetTokenNotFound
-		}
-		return PasswordResetToken{}, fmt.Errorf("auth: failed to get reset token: %w", err)
-	}
-	return resetTokenToDomain(row), nil
-}
-
-func (r *resetTokenRepository) MarkUsed(ctx context.Context, id uuid.UUID) (PasswordResetToken, error) {
-	row, err := r.queries(ctx).MarkPasswordResetTokenUsed(ctx, id)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return PasswordResetToken{}, ErrResetTokenNotFound
-		}
-		return PasswordResetToken{}, fmt.Errorf("auth: failed to mark reset token used: %w", err)
-	}
-	return resetTokenToDomain(row), nil
-}
-
 func sessionToDomain(s sqlc.Session) Session {
 	return Session{
 		ID:               s.ID,
@@ -194,17 +136,6 @@ func sessionToDomain(s sqlc.Session) Session {
 		ReplacedBy:       uuidPtr(s.ReplacedBy),
 		CreatedAt:        s.CreatedAt.Time,
 		UpdatedAt:        s.UpdatedAt.Time,
-	}
-}
-
-func resetTokenToDomain(t sqlc.PasswordResetToken) PasswordResetToken {
-	return PasswordResetToken{
-		ID:        t.ID,
-		UserID:    t.UserID,
-		TokenHash: t.TokenHash,
-		ExpiresAt: t.ExpiresAt.Time,
-		UsedAt:    timestamptzPtr(t.UsedAt),
-		CreatedAt: t.CreatedAt.Time,
 	}
 }
 

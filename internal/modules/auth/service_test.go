@@ -181,45 +181,6 @@ func (r *fakeSessionRepo) RevokeAllForUser(_ context.Context, userID uuid.UUID) 
 	return nil
 }
 
-type fakeResetTokenRepo struct {
-	byHash map[string]auth.PasswordResetToken
-	byID   map[uuid.UUID]auth.PasswordResetToken
-}
-
-func newFakeResetTokenRepo() *fakeResetTokenRepo {
-	return &fakeResetTokenRepo{
-		byHash: make(map[string]auth.PasswordResetToken),
-		byID:   make(map[uuid.UUID]auth.PasswordResetToken),
-	}
-}
-
-func (r *fakeResetTokenRepo) Create(_ context.Context, t auth.PasswordResetToken) (auth.PasswordResetToken, error) {
-	t.CreatedAt = time.Now().UTC()
-	r.byHash[t.TokenHash] = t
-	r.byID[t.ID] = t
-	return t, nil
-}
-
-func (r *fakeResetTokenRepo) GetByTokenHash(_ context.Context, hash string) (auth.PasswordResetToken, error) {
-	t, ok := r.byHash[hash]
-	if !ok {
-		return auth.PasswordResetToken{}, auth.ErrResetTokenNotFound
-	}
-	return t, nil
-}
-
-func (r *fakeResetTokenRepo) MarkUsed(_ context.Context, id uuid.UUID) (auth.PasswordResetToken, error) {
-	t, ok := r.byID[id]
-	if !ok || t.IsUsed() {
-		return auth.PasswordResetToken{}, auth.ErrResetTokenNotFound
-	}
-	now := time.Now().UTC()
-	t.UsedAt = &now
-	r.byID[id] = t
-	r.byHash[t.TokenHash] = t
-	return t, nil
-}
-
 type nopTxManager struct{}
 
 func (nopTxManager) WithinTx(ctx context.Context, fn func(ctx context.Context) error) error {
@@ -233,13 +194,11 @@ func (nopAuditor) Record(context.Context, audit.Entry) error { return nil }
 func newTestService(
 	users *fakeUserRepo,
 	sessions *fakeSessionRepo,
-	resets *fakeResetTokenRepo,
 ) auth.Service {
 	jwt := security.NewJWTManager("test-secret-at-least-32-characters!", "my-golang", 15*time.Minute)
 	return auth.NewService(
 		users,
 		sessions,
-		resets,
 		nopTxManager{},
 		nopAuditor{},
 		jwt,
@@ -249,8 +208,6 @@ func newTestService(
 			RefreshTokenTTL: 30 * 24 * time.Hour,
 			Issuer:          "my-golang",
 		},
-		config.AuthConfig{PasswordResetTokenTTL: time.Hour},
-		"http://localhost:3000",
 		slog.New(slog.NewTextHandler(io.Discard, nil)),
 	)
 }
@@ -258,8 +215,7 @@ func newTestService(
 func TestRegisterLoginRefreshLogout(t *testing.T) {
 	users := newFakeUserRepo()
 	sessions := newFakeSessionRepo()
-	resets := newFakeResetTokenRepo()
-	svc := newTestService(users, sessions, resets)
+	svc := newTestService(users, sessions)
 	ctx := context.Background()
 	client := auth.ClientInfo{UserAgent: "test", IPAddress: "127.0.0.1"}
 
@@ -310,7 +266,7 @@ func TestLoginRejectsBadPassword(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	svc := newTestService(users, newFakeSessionRepo(), newFakeResetTokenRepo())
+	svc := newTestService(users, newFakeSessionRepo())
 	_, err = svc.Login(context.Background(), auth.CredentialsRequest{
 		Email:    "user@example.com",
 		Password: "wrong-password",
@@ -322,65 +278,10 @@ func TestLoginRejectsBadPassword(t *testing.T) {
 	require.Equal(t, apperrors.TypeUnauthorized, appErr.Type)
 }
 
-func TestForgotAndResetPassword(t *testing.T) {
-	users := newFakeUserRepo()
-	sessions := newFakeSessionRepo()
-	resets := newFakeResetTokenRepo()
-	svc := newTestService(users, sessions, resets)
-	ctx := context.Background()
-
-	registered, err := svc.Register(ctx, auth.CredentialsRequest{
-		Email:    "reset@example.com",
-		Password: "OldStr0ngP@",
-	}, auth.ClientInfo{})
-	require.NoError(t, err)
-	require.NotEmpty(t, registered.RefreshToken)
-
-	require.NoError(t, svc.ForgotPassword(ctx, "missing@example.com"))
-	require.Empty(t, resets.byHash)
-
-	require.NoError(t, svc.ForgotPassword(ctx, "reset@example.com"))
-	require.Len(t, resets.byHash, 1)
-
-	var stored auth.PasswordResetToken
-	for _, tkn := range resets.byHash {
-		stored = tkn
-	}
-	require.NotEqual(t, "", stored.TokenHash)
-	require.Len(t, stored.TokenHash, 64)
-
-	knownToken := "known-reset-token"
-	id, err := utils.NewUUIDv7()
-	require.NoError(t, err)
-	u := users.byEmail["reset@example.com"]
-	token := auth.PasswordResetToken{
-		ID:        id,
-		UserID:    u.ID,
-		TokenHash: security.HashToken(knownToken),
-		ExpiresAt: time.Now().UTC().Add(time.Hour),
-	}
-	_, err = resets.Create(ctx, token)
-	require.NoError(t, err)
-
-	require.NoError(t, svc.ResetPassword(ctx, auth.ResetPasswordRequest{
-		Token:    knownToken,
-		Password: "NewStr0ngP@",
-	}))
-
-	_, err = svc.Login(ctx, auth.CredentialsRequest{
-		Email:    "reset@example.com",
-		Password: "NewStr0ngP@",
-	}, auth.ClientInfo{})
-	require.NoError(t, err)
-
-	_, err = svc.Refresh(ctx, registered.RefreshToken, auth.ClientInfo{})
-	require.Error(t, err)
-}
-
 func TestChangePasswordRevokesSessions(t *testing.T) {
 	users := newFakeUserRepo()
 	sessions := newFakeSessionRepo()
-	svc := newTestService(users, sessions, newFakeResetTokenRepo())
+	svc := newTestService(users, sessions)
 	ctx := context.Background()
 
 	registered, err := svc.Register(ctx, auth.CredentialsRequest{
@@ -418,7 +319,7 @@ func TestChangePasswordRevokesSessions(t *testing.T) {
 func TestListAndRevokeSessions(t *testing.T) {
 	users := newFakeUserRepo()
 	sessions := newFakeSessionRepo()
-	svc := newTestService(users, sessions, newFakeResetTokenRepo())
+	svc := newTestService(users, sessions)
 	ctx := context.Background()
 
 	_, err := svc.Register(ctx, auth.CredentialsRequest{
@@ -460,7 +361,7 @@ func TestListAndRevokeSessions(t *testing.T) {
 
 func TestMe(t *testing.T) {
 	users := newFakeUserRepo()
-	svc := newTestService(users, newFakeSessionRepo(), newFakeResetTokenRepo())
+	svc := newTestService(users, newFakeSessionRepo())
 	ctx := context.Background()
 
 	_, err := svc.Register(ctx, auth.CredentialsRequest{

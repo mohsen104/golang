@@ -116,14 +116,6 @@ definitions:
     - email
     - password
     type: object
-  ForgotPasswordRequest:
-    properties:
-      email:
-        example: user@example.com
-        type: string
-    required:
-    - email
-    type: object
   ListUsersResponse:
     type: object
   PermissionListResponse:
@@ -148,20 +140,6 @@ definitions:
         type: string
     required:
     - refresh_token
-    type: object
-  ResetPasswordRequest:
-    properties:
-      password:
-        example: NewStr0ngP@ssword!
-        maxLength: 72
-        minLength: 8
-        type: string
-      token:
-        example: opaque-reset-token
-        type: string
-    required:
-    - password
-    - token
     type: object
   RoleListResponse:
     type: object
@@ -407,33 +385,6 @@ paths:
       summary: Change password
       tags:
       - auth
-  /auth/forgot-password:
-    post:
-      consumes:
-      - application/json
-      description: Starts a password-reset flow. Always returns a generic success
-        response.
-      parameters:
-      - description: Email
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/ForgotPasswordRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/response.Envelope'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/response.Envelope'
-      summary: Forgot password
-      tags:
-      - auth
   /auth/login:
     post:
       consumes:
@@ -591,32 +542,6 @@ paths:
           schema:
             $ref: '#/definitions/response.Envelope'
       summary: Register
-      tags:
-      - auth
-  /auth/reset-password:
-    post:
-      consumes:
-      - application/json
-      description: Resets the account password using a one-time reset token.
-      parameters:
-      - description: Reset payload
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/ResetPasswordRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/response.Envelope'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/response.Envelope'
-      summary: Reset password
       tags:
       - auth
   /auth/sessions:

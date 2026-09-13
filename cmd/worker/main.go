@@ -69,12 +69,17 @@ func (w *Worker) Start(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
+
 		case job := <-w.queue.jobs:
 			handler := w.registry.GetHandler(job.Type)
+
 			if handler == nil {
 				fmt.Println("No handler found for:", job.Type)
 				continue
 			}
+
+			fmt.Println("Worker", w.ID, "received job:", job.ID)
+
 			handler.Handle(job)
 		}
 	}
@@ -92,9 +97,48 @@ func (h *SMSHandler) Handle(job Job) {
 	fmt.Println("Sending SMS for job:", job.ID)
 }
 
-func main() {
-	var wg sync.WaitGroup
+type WorkerPool struct {
+	workers []*Worker
+	wg      sync.WaitGroup
+}
 
+func NewWorkerPool(
+	queue *Queue,
+	registry HandlerRegistry,
+	numWorkers int,
+) *WorkerPool {
+	workers := make([]*Worker, numWorkers)
+
+	for i := 0; i < numWorkers; i++ {
+		workers[i] = &Worker{
+			ID:       fmt.Sprintf("worker-%d", i+1),
+			queue:    queue,
+			registry: registry,
+		}
+	}
+
+	return &WorkerPool{
+		workers: workers,
+	}
+}
+
+func (p *WorkerPool) Start(ctx context.Context) {
+	for _, worker := range p.workers {
+		p.wg.Add(1)
+
+		go func(worker *Worker) {
+			defer p.wg.Done()
+
+			worker.Start(ctx)
+		}(worker)
+	}
+}
+
+func (p *WorkerPool) Wait() {
+	p.wg.Wait()
+}
+
+func main() {
 	queue := NewQueue(10)
 
 	registry := NewHandlerRegistry()
@@ -102,27 +146,31 @@ func main() {
 	registry.Register("email", &EmailHandler{})
 	registry.Register("sms", &SMSHandler{})
 
-	worker := &Worker{
-		ID:       "1",
-		queue:    queue,
-		registry: registry,
-	}
+	pool := NewWorkerPool(queue, registry, 5)
 
-	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	ctx, cancel := signal.NotifyContext(
+		context.Background(),
+		syscall.SIGINT,
+		syscall.SIGTERM,
+	)
 	defer cancel()
 
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		worker.Start(ctx)
-	}()
+	pool.Start(ctx)
 
 	queue.Enqueue(Job{ID: "1", Type: "email"})
 	queue.Enqueue(Job{ID: "2", Type: "sms"})
+	queue.Enqueue(Job{ID: "3", Type: "email"})
+	queue.Enqueue(Job{ID: "4", Type: "sms"})
+	queue.Enqueue(Job{ID: "5", Type: "email"})
+	queue.Enqueue(Job{ID: "6", Type: "sms"})
+	queue.Enqueue(Job{ID: "7", Type: "email"})
+	queue.Enqueue(Job{ID: "8", Type: "sms"})
+	queue.Enqueue(Job{ID: "9", Type: "email"})
+	queue.Enqueue(Job{ID: "10", Type: "sms"})
 
 	<-ctx.Done()
 
-	wg.Wait()
+	pool.Wait()
 
 	fmt.Println("Shutdown complete")
 }

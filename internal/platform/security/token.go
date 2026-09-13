@@ -11,7 +11,7 @@ import (
 const refreshTokenBytes = 32
 
 // NewOpaqueToken generates a URL-safe random opaque token suitable for
-// refresh tokens and password-reset tokens.
+// refresh tokens.
 func NewOpaqueToken() (string, error) {
 	buf := make([]byte, refreshTokenBytes)
 	if _, err := rand.Read(buf); err != nil {

@@ -151,68 +151,6 @@ func (h *Handler) Logout(c *gin.Context) {
 	response.NoContentSuccess(c, "logged out successfully")
 }
 
-// ForgotPassword godoc
-//
-//	@Summary		Forgot password
-//	@Description	Starts a password-reset flow. Always returns a generic success response.
-//	@Tags			auth
-//	@Accept			json
-//	@Produce		json
-//	@Param			request	body		ForgotPasswordRequest	true	"Email"
-//	@Success		200		{object}	response.Envelope
-//	@Failure		400		{object}	response.Envelope
-//	@Router			/auth/forgot-password [post]
-func (h *Handler) ForgotPassword(c *gin.Context) {
-	var req ForgotPasswordRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.Error(c, apperrors.NewBadRequestError("invalid request body"))
-		return
-	}
-
-	if err := ValidateForgotPasswordRequest(req); err != nil {
-		response.Error(c, err)
-		return
-	}
-
-	if err := h.service.ForgotPassword(withAuditMeta(c), req.Email); err != nil {
-		response.Error(c, err)
-		return
-	}
-
-	response.NoContentSuccess(c, "if an account exists for this email, a password reset link has been sent")
-}
-
-// ResetPassword godoc
-//
-//	@Summary		Reset password
-//	@Description	Resets the account password using a one-time reset token.
-//	@Tags			auth
-//	@Accept			json
-//	@Produce		json
-//	@Param			request	body		ResetPasswordRequest	true	"Reset payload"
-//	@Success		200		{object}	response.Envelope
-//	@Failure		400		{object}	response.Envelope
-//	@Router			/auth/reset-password [post]
-func (h *Handler) ResetPassword(c *gin.Context) {
-	var req ResetPasswordRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.Error(c, apperrors.NewBadRequestError("invalid request body"))
-		return
-	}
-
-	if err := ValidateResetPasswordRequest(req); err != nil {
-		response.Error(c, err)
-		return
-	}
-
-	if err := h.service.ResetPassword(withAuditMeta(c), req); err != nil {
-		response.Error(c, err)
-		return
-	}
-
-	response.NoContentSuccess(c, "password reset successfully")
-}
-
 // ChangePassword godoc
 //
 //	@Summary		Change password

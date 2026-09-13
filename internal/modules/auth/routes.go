@@ -12,8 +12,6 @@ func RegisterRoutes(router gin.IRouter, h *Handler, authMiddleware, auditMeta gi
 	group.POST("/login", h.Login)
 	group.POST("/refresh", h.Refresh)
 	group.POST("/logout", h.Logout)
-	group.POST("/forgot-password", h.ForgotPassword)
-	group.POST("/reset-password", h.ResetPassword)
 
 	protected := group.Group("")
 	protected.Use(authMiddleware, auditMeta)

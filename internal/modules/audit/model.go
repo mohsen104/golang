@@ -28,8 +28,6 @@ const (
 	ActionAuthLogin          = "auth.login"
 	ActionAuthLogout         = "auth.logout"
 	ActionAuthRefresh        = "auth.refresh"
-	ActionAuthForgotPassword = "auth.forgot_password"
-	ActionAuthResetPassword  = "auth.reset_password"
 	ActionAuthChangePassword = "auth.change_password"
 	ActionAuthRevokeSession  = "auth.revoke_session"
 	ActionUsersCreate        = "users.create"

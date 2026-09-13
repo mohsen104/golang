@@ -63,7 +63,7 @@ Current modules: `auth`, `user`, `role`, `permission`, `role_permission`, `user_
 ## Auth / authorization
 
 - Access token: JWT Bearer (`Authorization: Bearer …`); middleware stores user id in `ContextKeyUserID`
-- Refresh / password-reset tokens: opaque random values; only SHA-256 hashes stored
+- Refresh tokens: opaque random values; only SHA-256 hashes stored
 - Auth public routes under `/auth/*`; self-service (`/me`, sessions, change-password) use `Authenticate` only
 - `user`, `role`, `permission`, `role_permission`, `user_role`, and `audit` routes: `Authenticate` + `RequirePermission` with keys like `users.read`, `roles.assign_permission`, `audit_logs.read`
 - Seeded permissions/role: migration `000008_seed_rbac` (`superuser` role; no user auto-assigned); `000010_seed_audit_permission` adds `audit_logs.read`

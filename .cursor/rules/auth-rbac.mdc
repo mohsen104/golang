@@ -11,7 +11,7 @@ alwaysApply: false
 - Auth module self-service routes (`/me`, sessions, change-password) use authenticate only — no permission keys.
 - User / role / permission / audit admin routes always pair authenticate + permission guard.
 - Permission key format: `<resource>.<action>` (e.g. `users.read`, `roles.assign_permission`, `audit_logs.read`). New keys need a migration seed update when they are part of the default set.
-- Persist only hashes of refresh/reset tokens (`security.HashToken`); never store raw opaque tokens.
+- Persist only hashes of refresh tokens (`security.HashToken`); never store raw opaque tokens.
 - Issue access tokens via `security.JWTManager`; refresh tokens are opaque, rotated/revoked via sessions.
 - Missing/invalid auth → 401; missing permission → 403 (`insufficient permissions`).
 - Audit writes go through `audit.Recorder` from services (not handlers). Attach request meta with `audit.AttachMeta` after authenticate; never put passwords/tokens/secrets in audit metadata.

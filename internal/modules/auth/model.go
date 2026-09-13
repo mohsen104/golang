@@ -1,5 +1,5 @@
 // Package auth implements authentication: register, login, token refresh,
-// logout, and password reset flows on top of users and sessions.
+// and logout flows on top of users and sessions.
 package auth
 
 import (
@@ -30,26 +30,6 @@ func (s Session) IsRevoked() bool {
 // IsExpired reports whether the session has passed its expiry time.
 func (s Session) IsExpired(now time.Time) bool {
 	return !s.ExpiresAt.After(now)
-}
-
-// PasswordResetToken is the domain entity for a one-time password reset.
-type PasswordResetToken struct {
-	ID        uuid.UUID
-	UserID    uuid.UUID
-	TokenHash string
-	ExpiresAt time.Time
-	UsedAt    *time.Time
-	CreatedAt time.Time
-}
-
-// IsUsed reports whether the reset token has already been consumed.
-func (t PasswordResetToken) IsUsed() bool {
-	return t.UsedAt != nil
-}
-
-// IsExpired reports whether the reset token has passed its expiry time.
-func (t PasswordResetToken) IsExpired(now time.Time) bool {
-	return !t.ExpiresAt.After(now)
 }
 
 // ClientInfo carries request metadata stored on new sessions.

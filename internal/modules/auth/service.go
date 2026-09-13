@@ -3,9 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -25,8 +23,6 @@ type Service interface {
 	Login(ctx context.Context, req CredentialsRequest, client ClientInfo) (TokenResponse, error)
 	Refresh(ctx context.Context, refreshToken string, client ClientInfo) (TokenResponse, error)
 	Logout(ctx context.Context, refreshToken string) error
-	ForgotPassword(ctx context.Context, email string) error
-	ResetPassword(ctx context.Context, req ResetPasswordRequest) error
 	ChangePassword(ctx context.Context, userID string, req ChangePasswordRequest) error
 	ListSessions(ctx context.Context, userID string) ([]SessionResponse, error)
 	RevokeSession(ctx context.Context, userID, sessionID string) error
@@ -34,42 +30,33 @@ type Service interface {
 }
 
 type service struct {
-	users       user.Repository
-	sessions    SessionRepository
-	resetTokens ResetTokenRepository
-	tx          database.TxManager
-	auditor     audit.Recorder
-	jwt         *security.JWTManager
-	cfg         config.JWTConfig
-	authCfg     config.AuthConfig
-	frontendURL string
-	log         *slog.Logger
+	users    user.Repository
+	sessions SessionRepository
+	tx       database.TxManager
+	auditor  audit.Recorder
+	jwt      *security.JWTManager
+	cfg      config.JWTConfig
+	log      *slog.Logger
 }
 
 // NewService creates a new auth Service.
 func NewService(
 	users user.Repository,
 	sessions SessionRepository,
-	resetTokens ResetTokenRepository,
 	tx database.TxManager,
 	auditor audit.Recorder,
 	jwt *security.JWTManager,
 	jwtCfg config.JWTConfig,
-	authCfg config.AuthConfig,
-	frontendURL string,
 	log *slog.Logger,
 ) Service {
 	return &service{
-		users:       users,
-		sessions:    sessions,
-		resetTokens: resetTokens,
-		tx:          tx,
-		auditor:     auditor,
-		jwt:         jwt,
-		cfg:         jwtCfg,
-		authCfg:     authCfg,
-		frontendURL: strings.TrimRight(frontendURL, "/"),
-		log:         log,
+		users:    users,
+		sessions: sessions,
+		tx:       tx,
+		auditor:  auditor,
+		jwt:      jwt,
+		cfg:      jwtCfg,
+		log:      log,
 	}
 }
 
@@ -263,118 +250,6 @@ func (s *service) Logout(ctx context.Context, refreshToken string) error {
 			Metadata:   map[string]any{"session_id": session.ID.String()},
 		})
 	})
-}
-
-func (s *service) ForgotPassword(ctx context.Context, email string) error {
-	u, err := s.users.GetByEmail(ctx, email)
-	if err != nil {
-		if errors.Is(err, user.ErrNotFound) {
-			return nil
-		}
-		return apperrors.NewInternalError(err)
-	}
-
-	rawToken, err := security.NewOpaqueToken()
-	if err != nil {
-		return apperrors.NewInternalError(err)
-	}
-
-	id, err := utils.NewUUIDv7()
-	if err != nil {
-		return apperrors.NewInternalError(err)
-	}
-
-	expiresAt := time.Now().UTC().Add(s.authCfg.PasswordResetTokenTTL)
-
-	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
-		if _, err := s.resetTokens.Create(txCtx, PasswordResetToken{
-			ID:        id,
-			UserID:    u.ID,
-			TokenHash: security.HashToken(rawToken),
-			ExpiresAt: expiresAt,
-		}); err != nil {
-			return apperrors.NewInternalError(err)
-		}
-
-		return s.auditor.Record(txCtx, audit.Entry{
-			ActorID:    &u.ID,
-			Action:     audit.ActionAuthForgotPassword,
-			Resource:   audit.ResourceAuth,
-			ResourceID: &u.ID,
-			Status:     audit.StatusSuccess,
-			Metadata:   map[string]any{"email": u.Email},
-		})
-	})
-	if err != nil {
-		return err
-	}
-
-	resetURL := fmt.Sprintf("%s/reset-password?token=%s", s.frontendURL, rawToken)
-	s.log.Info(
-		"password reset link generated",
-		slog.String("email", u.Email),
-		slog.String("reset_url", resetURL),
-		slog.Time("expires_at", expiresAt),
-	)
-
-	return nil
-}
-
-func (s *service) ResetPassword(ctx context.Context, req ResetPasswordRequest) error {
-	now := time.Now().UTC()
-	token, err := s.resetTokens.GetByTokenHash(ctx, security.HashToken(req.Token))
-	if err != nil {
-		if errors.Is(err, ErrResetTokenNotFound) {
-			s.recordFailure(ctx, audit.ActionAuthResetPassword, nil, nil)
-			return apperrors.NewBadRequestError("invalid or expired reset token")
-		}
-		return apperrors.NewInternalError(err)
-	}
-
-	if token.IsUsed() || token.IsExpired(now) {
-		s.recordFailure(ctx, audit.ActionAuthResetPassword, &token.UserID, nil)
-		return apperrors.NewBadRequestError("invalid or expired reset token")
-	}
-
-	hash, err := security.HashPassword(req.Password)
-	if err != nil {
-		return apperrors.NewInternalError(err)
-	}
-
-	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
-		if _, err := s.resetTokens.MarkUsed(txCtx, token.ID); err != nil {
-			if errors.Is(err, ErrResetTokenNotFound) {
-				return apperrors.NewBadRequestError("invalid or expired reset token")
-			}
-			return apperrors.NewInternalError(err)
-		}
-
-		if _, err := s.users.Update(txCtx, token.UserID, user.UpdateParams{
-			PasswordHash: &hash,
-		}); err != nil {
-			if errors.Is(err, user.ErrNotFound) {
-				return apperrors.NewBadRequestError("invalid or expired reset token")
-			}
-			return apperrors.NewInternalError(err)
-		}
-
-		if err := s.sessions.RevokeAllForUser(txCtx, token.UserID); err != nil {
-			return apperrors.NewInternalError(err)
-		}
-
-		return s.auditor.Record(txCtx, audit.Entry{
-			ActorID:    &token.UserID,
-			Action:     audit.ActionAuthResetPassword,
-			Resource:   audit.ResourceAuth,
-			ResourceID: &token.UserID,
-			Status:     audit.StatusSuccess,
-		})
-	})
-	if err != nil {
-		return err
-	}
-
-	return nil
 }
 
 func (s *service) ChangePassword(ctx context.Context, userID string, req ChangePasswordRequest) error {
