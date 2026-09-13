@@ -41,7 +41,7 @@ Each feature package typically has:
 | `handler.go` | HTTP only; no DB access |
 | `routes.go` | Route registration |
 
-Current modules: `auth`, `user`, `role`, `permission`, `role_permission`, `user_role`, `audit`. New modules are constructed and registered in `internal/app/container.go`.
+Current modules: `auth`, `user`, `role`, `permission`, `role_permission`, `user_role`, `audit`, `province`. New modules are constructed and registered in `internal/app/container.go`.
 
 ### Layer rules
 
@@ -65,7 +65,7 @@ Current modules: `auth`, `user`, `role`, `permission`, `role_permission`, `user_
 - Access token: JWT Bearer (`Authorization: Bearer …`); middleware stores user id in `ContextKeyUserID`
 - Refresh tokens: opaque random values; only SHA-256 hashes stored
 - Auth public routes under `/auth/*`; self-service (`/me`, sessions, change-password) use `Authenticate` only
-- `user`, `role`, `permission`, `role_permission`, `user_role`, and `audit` routes: `Authenticate` + `RequirePermission` with keys like `users.read`, `roles.assign_permission`, `audit_logs.read`
+- `user`, `role`, `permission`, `role_permission`, `user_role`, `audit`, and `province` routes: `Authenticate` + `RequirePermission` with keys like `users.read`, `roles.assign_permission`, `audit_logs.read`, `provinces.read`
 - Seeded permissions/role: migration `000008_seed_rbac` (`superuser` role; no user auto-assigned); `000010_seed_audit_permission` adds `audit_logs.read`
 - Audit: append-only `audit_logs` table; services record via `audit.Recorder`; request meta (IP/UA/request ID/actor) attached with `audit.AttachMeta` after authenticate (public auth handlers call `audit.MetaFromGin` explicitly)
 

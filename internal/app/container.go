@@ -11,6 +11,7 @@ import (
 	"github.com/yourorg/my-golang/internal/modules/audit"
 	"github.com/yourorg/my-golang/internal/modules/auth"
 	"github.com/yourorg/my-golang/internal/modules/permission"
+	"github.com/yourorg/my-golang/internal/modules/province"
 	"github.com/yourorg/my-golang/internal/modules/role"
 	rolepermission "github.com/yourorg/my-golang/internal/modules/role_permission"
 	"github.com/yourorg/my-golang/internal/modules/user"
@@ -33,6 +34,7 @@ type container struct {
 	rolePermissionHandler *rolepermission.Handler
 	userRoleHandler       *userrole.Handler
 	auditHandler          *audit.Handler
+	provinceHandler       *province.Handler
 	userRoleService       userrole.Service
 	authenticate          gin.HandlerFunc
 	auditMeta             gin.HandlerFunc
@@ -89,6 +91,10 @@ func newContainer(a *App) *container {
 	userRoleService := userrole.NewService(userRoleRepo, userRepo, roleRepo, a.TxManager, auditService)
 	userRoleHandler := userrole.NewHandler(userRoleService)
 
+	provinceRepo := province.NewRepository(a.DB.Pool)
+	provinceService := province.NewService(provinceRepo, a.TxManager, auditService, a.Cache, a.Logger)
+	provinceHandler := province.NewHandler(provinceService)
+
 	healthHandler := health.NewHandler(a.DB, a.Cache, a.Config.App.Version)
 
 	return &container{
@@ -100,6 +106,7 @@ func newContainer(a *App) *container {
 		rolePermissionHandler: rolePermissionHandler,
 		userRoleHandler:       userRoleHandler,
 		auditHandler:          auditHandler,
+		provinceHandler:       provinceHandler,
 		userRoleService:       userRoleService,
 		authenticate:          middleware.Authenticate(jwtManager),
 		auditMeta:             audit.AttachMeta(),
@@ -130,4 +137,5 @@ func (c *container) registerRoutes(engine *gin.Engine) {
 	rolepermission.RegisterRoutes(api, c.rolePermissionHandler, c.authenticate, c.auditMeta, require)
 	userrole.RegisterRoutes(api, c.userRoleHandler, c.authenticate, c.auditMeta, require)
 	audit.RegisterRoutes(api, c.auditHandler, c.authenticate, c.auditMeta, require)
+	province.RegisterRoutes(api, c.provinceHandler, c.authenticate, c.auditMeta, require)
 }

@@ -20,6 +20,7 @@ const (
 	ResourceUser       = "user"
 	ResourceRole       = "role"
 	ResourcePermission = "permission"
+	ResourceProvince   = "province"
 )
 
 // Action identifiers for audited operations.
@@ -43,6 +44,9 @@ const (
 	ActionPermissionsCreate  = "permissions.create"
 	ActionPermissionsUpdate  = "permissions.update"
 	ActionPermissionsDelete  = "permissions.delete"
+	ActionProvincesCreate    = "provinces.create"
+	ActionProvincesUpdate    = "provinces.update"
+	ActionProvincesDelete    = "provinces.delete"
 )
 
 // Entry is the write payload for Recorder.Record.

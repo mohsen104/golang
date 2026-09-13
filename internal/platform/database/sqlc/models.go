@@ -34,6 +34,15 @@ type Permission struct {
 	DeletedAt   pgtype.Timestamptz `json:"deleted_at"`
 }
 
+type Province struct {
+	ID        uuid.UUID          `json:"id"`
+	Title     string             `json:"title"`
+	Code      string             `json:"code"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+	DeletedAt pgtype.Timestamptz `json:"deleted_at"`
+}
+
 type Role struct {
 	ID          uuid.UUID          `json:"id"`
 	Name        string             `json:"name"`

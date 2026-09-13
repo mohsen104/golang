@@ -74,6 +74,22 @@ definitions:
     required:
     - key
     type: object
+  CreateProvinceRequest:
+    properties:
+      code:
+        example: "07"
+        maxLength: 10
+        minLength: 1
+        type: string
+      title:
+        example: Tehran
+        maxLength: 100
+        minLength: 1
+        type: string
+    required:
+    - code
+    - title
+    type: object
   CreateRoleRequest:
     properties:
       description:
@@ -129,6 +145,21 @@ definitions:
       id:
         type: string
       key:
+        type: string
+      updated_at:
+        type: string
+    type: object
+  ProvinceListResponse:
+    type: object
+  ProvinceResponse:
+    properties:
+      code:
+        type: string
+      created_at:
+        type: string
+      id:
+        type: string
+      title:
         type: string
       updated_at:
         type: string
@@ -190,6 +221,19 @@ definitions:
         type: string
       key:
         example: users.read
+        maxLength: 100
+        minLength: 1
+        type: string
+    type: object
+  UpdateProvinceRequest:
+    properties:
+      code:
+        example: "07"
+        maxLength: 10
+        minLength: 1
+        type: string
+      title:
+        example: Tehran
         maxLength: 100
         minLength: 1
         type: string
@@ -797,6 +841,204 @@ paths:
       summary: Update a permission
       tags:
       - permissions
+  /provinces:
+    get:
+      description: Returns a paginated list of provinces.
+      parameters:
+      - default: 1
+        description: Page number
+        in: query
+        name: page
+        type: integer
+      - default: 20
+        description: Items per page
+        in: query
+        name: limit
+        type: integer
+      - description: Search term
+        in: query
+        name: search
+        type: string
+      - description: Sort column (title, code, created_at)
+        in: query
+        name: sort_by
+        type: string
+      - description: Sort direction (asc, desc)
+        in: query
+        name: sort_dir
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/ProvinceListResponse'
+              type: object
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: List provinces
+      tags:
+      - provinces
+    post:
+      consumes:
+      - application/json
+      description: Creates a new province.
+      parameters:
+      - description: Province payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/CreateProvinceRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/ProvinceResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: Create a province
+      tags:
+      - provinces
+  /provinces/{id}:
+    delete:
+      description: Soft-deletes a province by ID.
+      parameters:
+      - description: Province ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: Delete a province
+      tags:
+      - provinces
+    get:
+      description: Returns a single province by ID.
+      parameters:
+      - description: Province ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/ProvinceResponse'
+              type: object
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: Get a province
+      tags:
+      - provinces
+    patch:
+      consumes:
+      - application/json
+      description: Partially updates a province.
+      parameters:
+      - description: Province ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Fields to update
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/UpdateProvinceRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/ProvinceResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: Update a province
+      tags:
+      - provinces
   /roles:
     get:
       description: Returns a paginated list of roles.
